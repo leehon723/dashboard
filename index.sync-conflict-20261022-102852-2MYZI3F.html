@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026项目数据看板大屏</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg-primary: #0a0e27;
+    --bg-card: rgba(20, 27, 60, 0.85);
+    --bg-card-hover: rgba(30, 40, 80, 0.9);
+    --border-glow: rgba(0, 212, 255, 0.3);
+    --text-primary: #e8ecf1;
+    --text-secondary: #8a94b2;
+    --text-muted: #5a6488;
+    --accent-cyan: #00d4ff;
+    --accent-purple: #a855f7;
+    --accent-gold: #fbbf24;
+    --accent-green: #10b981;
+    --accent-red: #ef4444;
+    --accent-orange: #f97316;
+    --accent-pink: #ec4899;
+    --gradient-1: linear-gradient(135deg, #00d4ff 0%, #0066ff 100%);
+    --gradient-2: linear-gradient(135deg, #a855f7 0%, #6b21f7 100%);
+    --gradient-3: linear-gradient(135deg, #fbbf24 0%, #f97316 100%);
+    --gradient-4: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    --gradient-5: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  }
+  html, body {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Microsoft YaHei', '微软雅黑', -apple-system, sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background:
+      radial-gradient(ellipse at 20% 0%, rgba(0, 102, 255, 0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 100%, rgba(168, 85, 247, 0.1) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 50%, rgba(0, 212, 255, 0.05) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ========== Header ========== */
+  .header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 36px;
+    background: linear-gradient(180deg, rgba(10, 14, 39, 0.95) 0%, rgba(10, 14, 39, 0.7) 100%);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.15);
+    backdrop-filter: blur(10px);
+  }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .header-logo {
+    width: 44px; height: 44px;
+    border-radius: 10px;
+    background: var(--gradient-1);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: bold;
+    box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+  }
+  .header-title {
+    font-size: 26px; font-weight: 700;
+    background: linear-gradient(90deg, #00d4ff, #a855f7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: 2px;
+  }
+  .header-subtitle {
+    font-size: 12px; color: var(--text-muted); margin-top: 2px;
+  }
+  .header-right { display: flex; align-items: center; gap: 20px; }
+  .header-info { text-align: right; }
+  .header-info .label { font-size: 11px; color: var(--text-muted); }
+  .header-info .value { font-size: 15px; color: var(--accent-cyan); font-weight: 600; }
+  .refresh-btn {
+    padding: 8px 20px;
+    background: var(--gradient-1);
+    border: none; border-radius: 8px;
+    color: #fff; font-size: 13px; cursor: pointer;
+    transition: all 0.3s; font-weight: 600;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .refresh-btn:hover { box-shadow: 0 0 20px rgba(0, 212, 255, 0.5); transform: translateY(-1px); }
+  .refresh-btn:active { transform: translateY(0); }
+  .refresh-btn .spin { display: inline-block; transition: transform 0.5s; }
+  .refresh-btn.spinning .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 8px var(--accent-green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ========== KPI Cards ========== */
+  .kpi-row {
+    position: relative; z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    padding: 20px 36px 8px;
+  }
+  .kpi-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-glow);
+    border-radius: 14px;
+    padding: 22px 24px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s;
+  }
+  .kpi-card:hover {
+    border-color: rgba(0, 212, 255, 0.6);
+    box-shadow: 0 8px 30px rgba(0, 102, 255, 0.15);
+    transform: translateY(-3px);
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 3px;
+    opacity: 0.8;
+  }
+  .kpi-card:nth-child(1)::before { background: var(--gradient-1); }
+  .kpi-card:nth-child(2)::before { background: var(--gradient-3); }
+  .kpi-card:nth-child(3)::before { background: var(--gradient-4); }
+  .kpi-card:nth-child(4)::before { background: var(--gradient-2); }
+  .kpi-card:nth-child(5)::before { background: var(--gradient-5); }
+  .kpi-icon {
+    position: absolute; top: 18px; right: 20px;
+    font-size: 32px; opacity: 0.15;
+  }
+  .kpi-label {
+    font-size: 13px; color: var(--text-secondary);
+    margin-bottom: 8px; letter-spacing: 1px;
+  }
+  .kpi-value {
+    font-size: 32px; font-weight: 700;
+    line-height: 1.2;
+  }
+  .kpi-card:nth-child(1) .kpi-value { color: var(--accent-cyan); }
+  .kpi-card:nth-child(2) .kpi-value { color: var(--accent-gold); }
+  .kpi-card:nth-child(3) .kpi-value { color: var(--accent-green); }
+  .kpi-card:nth-child(4) .kpi-value { color: var(--accent-purple); }
+  .kpi-card:nth-child(5) .kpi-value { color: var(--accent-red); }
+  .kpi-unit { font-size: 14px; color: var(--text-muted); margin-left: 4px; }
+  .kpi-sub {
+    font-size: 12px; color: var(--text-muted); margin-top: 6px;
+  }
+  .kpi-sub .up { color: var(--accent-red); }
+  .kpi-sub .down { color: var(--accent-green); }
+
+  /* ========== Charts Grid ========== */
+  .charts-grid {
+    position: relative; z-index: 5;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 12px 36px;
+  }
+  .chart-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(0, 212, 255, 0.15);
+    border-radius: 14px;
+    padding: 18px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .chart-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 20px; width: 4px; height: 100%;
+    background: linear-gradient(180deg, transparent, var(--accent-cyan), transparent);
+    opacity: 0.4;
+  }
+  .chart-title {
+    font-size: 15px; font-weight: 600; color: var(--text-primary);
+    margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .chart-title::before {
+    content: ''; display: inline-block;
+    width: 4px; height: 16px; border-radius: 2px;
+    background: var(--accent-cyan);
+  }
+  .chart-desc {
+    font-size: 12px; color: var(--text-muted); margin-bottom: 8px; padding-left: 12px;
+  }
+  .chart-container {
+    width: 100%;
+    height: 320px;
+  }
+  .full-width { grid-column: 1 / -1; }
+
+  /* ========== Table ========== */
+  .table-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(0, 212, 255, 0.15);
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin: 12px 36px 20px;
+    position: relative;
+    z-index: 5;
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .data-table thead th {
+    text-align: left;
+    padding: 12px 14px;
+    color: var(--accent-cyan);
+    font-weight: 600;
+    border-bottom: 2px solid rgba(0, 212, 255, 0.2);
+    white-space: nowrap;
+    background: rgba(0, 212, 255, 0.05);
+  }
+  .data-table tbody td {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .data-table tbody tr:hover td {
+    background: rgba(0, 212, 255, 0.04);
+    color: var(--text-primary);
+  }
+  .data-table .project-name { color: var(--text-primary); font-weight: 500; }
+  .data-table .total-row td {
+    border-top: 2px solid rgba(0, 212, 255, 0.2);
+    font-weight: 600;
+    color: var(--accent-cyan);
+    background: rgba(0, 212, 255, 0.03);
+  }
+  .data-table .channel-cell { color: var(--text-muted); padding-left: 28px; }
+  .data-table .amt { text-align: right; font-family: 'Consolas', monospace; }
+  .data-table .pct { text-align: right; font-family: 'Consolas', monospace; }
+  .rate-bar {
+    display: inline-block;
+    width: 60px; height: 6px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
+    overflow: hidden;
+  }
+  .rate-bar-fill {
+    height: 100%; border-radius: 3px;
+    transition: width 0.5s ease;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-high { background: rgba(16, 185, 129, 0.15); color: var(--accent-green); }
+  .badge-mid { background: rgba(251, 191, 36, 0.15); color: var(--accent-gold); }
+  .badge-low { background: rgba(239, 68, 68, 0.15); color: var(--accent-red); }
+
+  /* ========== Footer ========== */
+  .footer {
+    text-align: center;
+    padding: 16px 36px 28px;
+    color: var(--text-muted);
+    font-size: 12px;
+    position: relative;
+    z-index: 5;
+  }
+
+  /* ========== Loading ========== */
+  .loading-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: var(--bg-primary);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 9999;
+    transition: opacity 0.5s;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .loading-spinner {
+    width: 48px; height: 48px;
+    border: 4px solid rgba(0, 212, 255, 0.2);
+    border-top-color: var(--accent-cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .loading-text {
+    margin-top: 20px;
+    color: var(--accent-cyan);
+    font-size: 16px;
+    letter-spacing: 2px;
+  }
+
+  /* ========== Toast ========== */
+  .toast {
+    position: fixed;
+    top: 80px; right: 36px;
+    padding: 14px 24px;
+    background: var(--bg-card);
+    border: 1px solid var(--accent-green);
+    border-radius: 10px;
+    color: var(--accent-green);
+    font-size: 14px;
+    z-index: 1000;
+    opacity: 0;
+    transform: translateX(400px);
+    transition: all 0.4s;
+    box-shadow: 0 4px 20px rgba(16, 185, 129, 0.2);
+  }
+  .toast.show { opacity: 1; transform: translateX(0); }
+  .toast.error { border-color: var(--accent-red); color: var(--accent-red); box-shadow: 0 4px 20px rgba(239, 68, 68, 0.2); }
+
+  @media (max-width: 1400px) {
+    .kpi-row { grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 16px 20px 8px; }
+    .kpi-value { font-size: 26px; }
+    .charts-grid { padding: 10px 20px; gap: 12px; }
+    .chart-container { height: 280px; }
+    .table-card { margin: 10px 20px 16px; }
+    .header { padding: 14px 20px; }
+    .header-title { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">正在加载数据...</div>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-logo">📊</div>
+    <div>
+      <div class="header-title">2026项目数据看板大屏</div>
+      <div class="header-subtitle">Project Executive Dashboard · 实时数据同步</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"></div>
+    <div class="header-info">
+      <div class="label">数据截止日期</div>
+      <div class="value" id="dataDate">--</div>
+    </div>
+    <div class="header-info">
+      <div class="label">最近同步</div>
+      <div class="value" id="syncTime">--</div>
+    </div>
+    <button class="refresh-btn" onclick="refreshData()">
+      <span class="spin">↻</span> 刷新数据
+    </button>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-row" id="kpiRow">
+  <div class="kpi-card">
+    <div class="kpi-icon">💰</div>
+    <div class="kpi-label">总GMV（含退款）</div>
+    <div class="kpi-value" id="kpiGmv">--<span class="kpi-unit">元</span></div>
+    <div class="kpi-sub" id="kpiGmvSub">订单数 --</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon">✅</div>
+    <div class="kpi-label">实际营收（已核销）</div>
+    <div class="kpi-value" id="kpiRev">--<span class="kpi-unit">元</span></div>
+    <div class="kpi-sub" id="kpiRevSub">核销订单 --</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon">📈</div>
+    <div class="kpi-label">综合核销率</div>
+    <div class="kpi-value" id="kpiRate">--<span class="kpi-unit">%</span></div>
+    <div class="kpi-sub" id="kpiRateSub">营收 / GMV</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon">📦</div>
+    <div class="kpi-label">总销售订单数</div>
+    <div class="kpi-value" id="kpiOrders">--</div>
+    <div class="kpi-sub" id="kpiOrdersSub">含退款订单</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon">🏗️</div>
+    <div class="kpi-label">在执行项目数</div>
+    <div class="kpi-value" id="kpiProjects">--</div>
+    <div class="kpi-sub" id="kpiProjectsSub">活跃项目</div>
+  </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="charts-grid">
+  <div class="chart-card">
+    <div class="chart-title">各项目GMV与营收对比</div>
+    <div class="chart-desc">总GMV（含退款）与实际营收（已核销）对比</div>
+    <div class="chart-container" id="chartProjectCompare"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">渠道GMV分布</div>
+    <div class="chart-desc">各销售渠道总GMV金额占比</div>
+    <div class="chart-container" id="chartChannelPie"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">各项目核销率</div>
+    <div class="chart-desc">实际营收 / 总GMV 核销转化率</div>
+    <div class="chart-container" id="chartVerifyRate"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">渠道营收与核销率对比</div>
+    <div class="chart-desc">各渠道实际营收金额及核销率</div>
+    <div class="chart-container" id="chartChannelRev"></div>
+  </div>
+  <div class="chart-card full-width">
+    <div class="chart-title">每日核销金额趋势（北京火星展明细）</div>
+    <div class="chart-desc">各渠道每日已使用金额趋势</div>
+    <div class="chart-container" id="chartDailyTrend" style="height: 280px;"></div>
+  </div>
+</div>
+
+<!-- Detail Table -->
+<div class="table-card">
+  <div class="chart-title">项目执行明细</div>
+  <div class="chart-desc">各项目分渠道销售与核销数据</div>
+  <div style="overflow-x: auto; margin-top: 10px;">
+    <table class="data-table" id="detailTable">
+      <thead>
+        <tr>
+          <th>项目名称</th>
+          <th>渠道</th>
+          <th class="amt">GMV数量</th>
+          <th class="amt">GMV金额</th>
+          <th class="pct">渠道占比</th>
+          <th class="amt">营收数量</th>
+          <th class="amt">营收金额</th>
+          <th class="pct">核销率</th>
+        </tr>
+      </thead>
+      <tbody id="detailTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="footer">
+  数据来源：旅集网销售报表、成本报表 · 金山文档在线同步 · <span id="footerTime">--</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ========== Global Data ==========
+let DASHBOARD_DATA = null;
+let charts = {};
+
+// ========== Embedded Fallback Data ==========
+const FALLBACK_DATA = {"data_date":"2026.9.23","updated_at":"2026-09-28 09:07:08","grand_total":{"gmv_qty":132502.0,"gmv_amount":8349356.60000013,"rev_qty":51647.0,"rev_amount":3363541.59999999,"verify_rate":0.402850394484282},"channel_summary":[{"channel":"乐游-线上","gmv_qty":3104.0,"gmv_amount":198718.5,"gmv_share":0.0238004566723138,"rev_qty":1374.0,"rev_amount":89229.1,"verify_rate":0.449022612388881},{"channel":"抖音","gmv_qty":115449.0,"gmv_amount":7320946.90000048,"gmv_share":0.87682767076931,"rev_qty":38009.0,"rev_amount":2531253.09999996,"verify_rate":0.345754877692091},{"channel":"美团","gmv_qty":2825.0,"gmv_amount":116975.4,"gmv_share":0.0140101094735849,"rev_qty":2033.0,"rev_amount":76843.7000000001,"verify_rate":0.656921882720641},{"channel":"携程","gmv_qty":528.0,"gmv_amount":33335.8,"gmv_share":0.00399261902408139,"rev_qty":292.0,"rev_amount":18183.6,"verify_rate":0.545467635394981},{"channel":"其他","gmv_qty":764.0,"gmv_amount":30864.4,"gmv_share":0.00369662016831327,"rev_qty":499.0,"rev_amount":18762.4,"verify_rate":0.607897772190614}],"projects":[{"name":"北京天文馆·《哦吼！火星》科普展         （2026.7-至今）","channels":[{"channel":"乐游（线下）","gmv_qty":3600.0,"gmv_amount":177401.0,"gmv_share":0.0657962131414399,"rev_qty":3430.0,"rev_amount":169571.0,"verify_rate":0.955862706523639,"is_total":false},{"channel":"抖音","gmv_qty":39869.0,"gmv_amount":2485883.0,"gmv_share":0.921988532830605,"rev_qty":15044.0,"rev_amount":950386.0,"verify_rate":0.382313246439997,"is_total":false},{"channel":"美团","gmv_qty":389.0,"gmv_amount":19123.0,"gmv_share":0.00709252475410937,"rev_qty":243.0,"rev_amount":11181.0,"verify_rate":0.58468859488574,"is_total":false},{"channel":"携程","gmv_qty":88.0,"gmv_amount":4055.0,"gmv_share":0.00150395795000332,"rev_qty":47.0,"rev_amount":2169.0,"verify_rate":0.534895191122072,"is_total":false},{"channel":"其他","gmv_qty":287.0,"gmv_amount":9757.0,"gmv_share":0.00361877132384276,"rev_qty":275.0,"rev_amount":9289.0,"verify_rate":0.952034436814595,"is_total":false},{"channel":"合计","gmv_qty":44233.0,"gmv_amount":2696219.0,"gmv_share":1.0,"rev_qty":19039.0,"rev_amount":1142596.0,"verify_rate":0.423777148666336,"is_total":true}]},{"name":"浙江省科技馆·《走！去火星》科普展           （2026.7-至今）","channels":[{"channel":"乐游（线下）","gmv_qty":4661.0,"gmv_amount":315062.0,"gmv_share":0.100028986823219,"rev_qty":4614.0,"rev_amount":311635.0,"verify_rate":0.989122775834598,"is_total":false},{"channel":"抖音","gmv_qty":38114.0,"gmv_amount":2791686.0,"gmv_share":0.886331966751193,"rev_qty":15003.0,"rev_amount":1103501.0,"verify_rate":0.395281202828685,"is_total":false},{"channel":"美团","gmv_qty":271.0,"gmv_amount":19698.0,"gmv_share":0.00625391504670117,"rev_qty":139.0,"rev_amount":10143.0,"verify_rate":0.514925373134328,"is_total":false},{"channel":"携程","gmv_qty":311.0,"gmv_amount":20531.0,"gmv_share":0.00651838409096465,"rev_qty":199.0,"rev_amount":13328.0,"verify_rate":0.649164677804296,"is_total":false},{"channel":"其他","gmv_qty":78.0,"gmv_amount":2730.0,"gmv_share":0.000866747287922337,"rev_qty":78.0,"rev_amount":2730.0,"verify_rate":1.0,"is_total":false},{"channel":"合计","gmv_qty":43435.0,"gmv_amount":3149707.0,"gmv_share":1.0,"rev_qty":20033.0,"rev_amount":1441337.0,"verify_rate":0.457609866568541,"is_total":true}]},{"name":"厦门环东浪漫线水运动乐园                  （2026.7.1-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":430.0,"gmv_amount":27738.0,"gmv_share":0.182877863853634,"rev_qty":152.0,"rev_amount":16252.0,"verify_rate":0.585911024587209,"is_total":false},{"channel":"乐游（线下）","gmv_qty":728.0,"gmv_amount":122815.0,"gmv_share":0.809724740398879,"rev_qty":708.0,"rev_amount":119819.0,"verify_rate":0.975605585636934,"is_total":false},{"channel":"乐游（合计）","gmv_qty":1158.0,"gmv_amount":150553.0,"gmv_share":0.992602604252514,"rev_qty":860.0,"rev_amount":136071.0,"verify_rate":0.903807961315949,"is_total":false},{"channel":"抖音","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"美团","gmv_qty":1.0,"gmv_amount":58.0,"gmv_share":0.000382396571616944,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"携程","gmv_qty":8.0,"gmv_amount":1064.0,"gmv_share":0.00701499917586946,"rev_qty":2.0,"rev_amount":156.0,"verify_rate":0.146616541353383,"is_total":false},{"channel":"其他","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"合计","gmv_qty":1167.0,"gmv_amount":151675.0,"gmv_share":1.0,"rev_qty":862.0,"rev_amount":136227.0,"verify_rate":0.898150651063128,"is_total":true}]},{"name":"厦门魔法森林                                            （2026.7.1-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":46.0,"gmv_amount":2455.3,"gmv_share":0.00541942433101461,"rev_qty":21.0,"rev_amount":964.400000000001,"verify_rate":0.392782959312508,"is_total":false},{"channel":"乐游（线下）","gmv_qty":764.0,"gmv_amount":29193.6,"gmv_share":0.0644371384962766,"rev_qty":611.0,"rev_amount":24461.1,"verify_rate":0.837892551792174,"is_total":false},{"channel":"乐游（合计）","gmv_qty":810.0,"gmv_amount":31648.9,"gmv_share":0.0698565628272913,"rev_qty":632.0,"rev_amount":25425.5,"verify_rate":0.803361254261601,"is_total":false},{"channel":"抖音","gmv_qty":6824.0,"gmv_amount":406454.900000002,"gmv_share":0.897141520189028,"rev_qty":1196.0,"rev_amount":69816.8000000001,"verify_rate":0.171770102906866,"is_total":false},{"channel":"美团","gmv_qty":131.0,"gmv_amount":9234.4,"gmv_share":0.020382491769772,"rev_qty":37.0,"rev_amount":1875.9,"verify_rate":0.203142597245084,"is_total":false},{"channel":"携程","gmv_qty":65.0,"gmv_amount":5094.4,"gmv_share":0.0112445384726595,"rev_qty":10.0,"rev_amount":944.0,"verify_rate":0.185301507537688,"is_total":false},{"channel":"其他","gmv_qty":9.0,"gmv_amount":622.9,"gmv_share":0.00137488674124913,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"合计","gmv_qty":7839.0,"gmv_amount":453055.500000002,"gmv_share":1.0,"rev_qty":1875.0,"rev_amount":98062.2000000001,"verify_rate":0.216446329423216,"is_total":true}]},{"name":"天竺山水森林主题乐园                                  （2026.7-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":432.0,"gmv_amount":26457.9,"gmv_share":0.112791609275227,"rev_qty":123.0,"rev_amount":7979.69999999999,"verify_rate":0.301599900218838,"is_total":false},{"channel":"乐游（线下）","gmv_qty":0,"gmv_amount":0,"gmv_share":0,"rev_qty":0,"rev_amount":0,"verify_rate":0,"is_total":false},{"channel":"乐游","gmv_qty":432.0,"gmv_amount":26457.9,"gmv_share":0.112791609275227,"rev_qty":123.0,"rev_amount":7979.69999999999,"verify_rate":0.301599900218838,"is_total":false},{"channel":"抖音","gmv_qty":3627.0,"gmv_amount":207578.999999994,"gmv_share":0.884921685460363,"rev_qty":1096.0,"rev_amount":66691.5000000005,"verify_rate":0.321282499674834,"is_total":false},{"channel":"美团","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"携程","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"其他","gmv_qty":9.0,"gmv_amount":536.4,"gmv_share":0.00228670526440995,"rev_qty":3.0,"rev_amount":209.7,"verify_rate":0.390939597315436,"is_total":false},{"channel":"合计","gmv_qty":4068.0,"gmv_amount":234573.299999994,"gmv_share":1.0,"rev_qty":1222.0,"rev_amount":74880.9000000005,"verify_rate":0.319221752859351,"is_total":true}]},{"name":"狂荒之地                                                     （2026.2.07-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":671.0,"gmv_amount":30459.0000000001,"gmv_share":0.0319135660892831,"rev_qty":222.0,"rev_amount":10198.2,"verify_rate":0.334817295380675,"is_total":false},{"channel":"乐游（线下）","gmv_qty":0,"gmv_amount":0,"gmv_share":0,"rev_qty":0,"rev_amount":0,"verify_rate":0,"is_total":false},{"channel":"乐游","gmv_qty":671.0,"gmv_amount":30459.0000000001,"gmv_share":0.0319135660892831,"rev_qty":222.0,"rev_amount":10198.2,"verify_rate":0.334817295380675,"is_total":false},{"channel":"抖音","gmv_qty":21745.0,"gmv_amount":916451.300000131,"gmv_share":0.960216327855921,"rev_qty":4404.0,"rev_amount":195963.099999991,"verify_rate":0.213828165228161,"is_total":false},{"channel":"美团","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"携程","gmv_qty":53.0,"gmv_amount":1955.4,"gmv_share":0.00204877990515066,"rev_qty":31.0,"rev_amount":950.6,"verify_rate":0.486140943029559,"is_total":false},{"channel":"其他","gmv_qty":127.0,"gmv_amount":5556.0,"gmv_share":0.00582132614964563,"rev_qty":45.0,"rev_amount":2090.9,"verify_rate":0.376331893448524,"is_total":false},{"channel":"合计","gmv_qty":22596.0,"gmv_amount":954421.700000131,"gmv_share":1.0,"rev_qty":4702.0,"rev_amount":209202.799999991,"verify_rate":0.219193255978948,"is_total":true}]},{"name":"厦门·同安影视城（AAA）                             (2026.5.1-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":91.0,"gmv_amount":2127.4,"gmv_share":0.0407306006011755,"rev_qty":59.0,"rev_amount":1457.2,"verify_rate":0.684967566043057,"is_total":false},{"channel":"乐游（线下）","gmv_qty":0,"gmv_amount":0,"gmv_share":0,"rev_qty":0,"rev_amount":0,"verify_rate":0,"is_total":false},{"channel":"乐游","gmv_qty":91.0,"gmv_amount":2127.4,"gmv_share":0.0407306006011755,"rev_qty":59.0,"rev_amount":1457.2,"verify_rate":0.684967566043057,"is_total":false},{"channel":"抖音","gmv_qty":7.0,"gmv_amount":188.9,"gmv_share":0.00361662614156344,"rev_qty":18.0,"rev_amount":519.5,"verify_rate":2.75013234515617,"is_total":false},{"channel":"美团","gmv_qty":1796.0,"gmv_amount":45439.6,"gmv_share":0.869973770366258,"rev_qty":1431.0,"rev_amount":35959.5,"verify_rate":0.791369202193681,"is_total":false},{"channel":"携程","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"其他","gmv_qty":188.0,"gmv_amount":4475.1,"gmv_share":0.0856790028910034,"rev_qty":74.0,"rev_amount":1772.8,"verify_rate":0.396147572121293,"is_total":false},{"channel":"合计","gmv_qty":2082.0,"gmv_amount":52231.0,"gmv_share":1.0,"rev_qty":1582.0,"rev_amount":39709.0,"verify_rate":0.760257318450729,"is_total":true}]},{"name":"厦门北辰山景区                            (2026.5.1-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":8.0,"gmv_amount":454.3,"gmv_share":1.0,"rev_qty":4.0,"rev_amount":249.6,"verify_rate":0.549416685009905,"is_total":false},{"channel":"乐游（线下）","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0,"rev_qty":0,"rev_amount":0,"verify_rate":0,"is_total":false},{"channel":"乐游","gmv_qty":8.0,"gmv_amount":454.3,"gmv_share":1.0,"rev_qty":4.0,"rev_amount":249.6,"verify_rate":0.549416685009905,"is_total":false},{"channel":"抖音","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"美团","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"携程","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"其他","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"合计","gmv_qty":8.0,"gmv_amount":454.3,"gmv_share":1.0,"rev_qty":4.0,"rev_amount":249.6,"verify_rate":0.549416685009905,"is_total":true}]},{"name":"同安金光湖生态旅游区                                         (2026.5.1-至今）","channels":[{"channel":"乐游（线上）","gmv_qty":2.0,"gmv_amount":197.6,"gmv_share":0.0210750853242321,"rev_qty":2.0,"rev_amount":197.6,"verify_rate":1.0,"is_total":false},{"channel":"乐游（线下）","gmv_qty":0,"gmv_amount":0,"gmv_share":0,"rev_qty":0,"rev_amount":0,"verify_rate":0,"is_total":false},{"channel":"乐游","gmv_qty":2.0,"gmv_amount":197.6,"gmv_share":0.0210750853242321,"rev_qty":2.0,"rev_amount":197.6,"verify_rate":1.0,"is_total":false},{"channel":"抖音","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"美团","gmv_qty":127.0,"gmv_amount":9028.4,"gmv_share":0.96292662116041,"rev_qty":98.0,"rev_amount":6790.3,"verify_rate":0.752104470338044,"is_total":false},{"channel":"携程","gmv_qty":0.0,"gmv_amount":0.0,"gmv_share":0.0,"rev_qty":0.0,"rev_amount":0.0,"verify_rate":0.0,"is_total":false},{"channel":"其他","gmv_qty":6.0,"gmv_amount":150.0,"gmv_share":0.0159982935153584,"rev_qty":4.0,"rev_amount":100.0,"verify_rate":0.666666666666667,"is_total":false},{"channel":"合计","gmv_qty":135.0,"gmv_amount":9376.0,"gmv_share":1.0,"rev_qty":104.0,"rev_amount":7087.9,"verify_rate":0.755962030716724,"is_total":true}]},{"name":"小黄鸭城市主题乐园                    (2026.8.9-至今）","channels":[{"channel":"乐游·线上","gmv_qty":1424.0,"gmv_amount":108829.0,"gmv_share":0.168038356886918,"rev_qty":793.0,"rev_amount":52128.0,"verify_rate":0.478989975098549,"is_total":false},{"channel":"乐游·线下","gmv_qty":79.0,"gmv_amount":4044.0,"gmv_share":0.00624417310873662,"rev_qty":75.0,"rev_amount":3586.0,"verify_rate":0.886745796241345,"is_total":false},{"channel":"乐游","gmv_qty":1503.0,"gmv_amount":112873.0,"gmv_share":0.174282529995655,"rev_qty":868.0,"rev_amount":55714.0,"verify_rate":0.493599000646745,"is_total":false},{"channel":"抖音","gmv_qty":5263.0,"gmv_amount":512703.8,"gmv_share":0.791644728166934,"rev_qty":1248.0,"rev_amount":144375.2,"verify_rate":0.28159572837182,"is_total":false},{"channel":"美团","gmv_qty":110.0,"gmv_amount":14394.0,"gmv_share":0.0222251799523133,"rev_qty":85.0,"rev_amount":10894.0,"verify_rate":0.756843129081562,"is_total":false},{"channel":"携程","gmv_qty":3.0,"gmv_amount":636.0,"gmv_share":0.000982021290098045,"rev_qty":3.0,"rev_amount":636.0,"verify_rate":1.0,"is_total":false},{"channel":"其他","gmv_qty":60.0,"gmv_amount":7037.0,"gmv_share":0.0108655405949999,"rev_qty":20.0,"rev_amount":2570.0,"verify_rate":0.365212448486571,"is_total":false},{"channel":"合计","gmv_qty":6939.0,"gmv_amount":647643.8,"gmv_share":1.0,"rev_qty":2224.0,"rev_amount":214189.2,"verify_rate":0.330720683190359,"is_total":true}]}],"project_totals":[{"name":"北京天文馆·《哦吼！火星》科普展         （2026.7-至今）","gmv_amount":2696219.0,"gmv_qty":44233.0,"rev_amount":1142596.0,"rev_qty":19039.0,"verify_rate":0.423777148666336},{"name":"浙江省科技馆·《走！去火星》科普展           （2026.7-至今）","gmv_amount":3149707.0,"gmv_qty":43435.0,"rev_amount":1441337.0,"rev_qty":20033.0,"verify_rate":0.457609866568541},{"name":"厦门环东浪漫线水运动乐园                  （2026.7.1-至今）","gmv_amount":151675.0,"gmv_qty":1167.0,"rev_amount":136227.0,"rev_qty":862.0,"verify_rate":0.898150651063128},{"name":"厦门魔法森林                                            （2026.7.1-至今）","gmv_amount":453055.500000002,"gmv_qty":7839.0,"rev_amount":98062.2000000001,"rev_qty":1875.0,"verify_rate":0.216446329423216},{"name":"天竺山水森林主题乐园                                  （2026.7-至今）","gmv_amount":234573.299999994,"gmv_qty":4068.0,"rev_amount":74880.9000000005,"rev_qty":1222.0,"verify_rate":0.319221752859351},{"name":"狂荒之地                                                     （2026.2.07-至今）","gmv_amount":954421.700000131,"gmv_qty":22596.0,"rev_amount":209202.799999991,"rev_qty":4702.0,"verify_rate":0.219193255978948},{"name":"厦门·同安影视城（AAA）                             (2026.5.1-至今）","gmv_amount":52231.0,"gmv_qty":2082.0,"rev_amount":39709.0,"rev_qty":1582.0,"verify_rate":0.760257318450729},{"name":"厦门北辰山景区                            (2026.5.1-至今）","gmv_amount":454.3,"gmv_qty":8.0,"rev_amount":249.6,"rev_qty":4.0,"verify_rate":0.549416685009905},{"name":"同安金光湖生态旅游区                                         (2026.5.1-至今）","gmv_amount":9376.0,"gmv_qty":135.0,"rev_amount":7087.9,"rev_qty":104.0,"verify_rate":0.755962030716724},{"name":"小黄鸭城市主题乐园                    (2026.8.9-至今）","gmv_amount":647643.8,"gmv_qty":6939.0,"rev_amount":214189.2,"rev_qty":2224.0,"verify_rate":0.330720683190359}],"daily_detail":[{"date":"2026-06-30","乐游":{"available_qty":1.0,"available_amt":39.0,"used_qty":1.0,"used_amt":39.0,"refund_qty":4.0,"refund_amt":176.0},"抖音":{"available_qty":320.0,"available_amt":13143.0,"used_qty":40.0,"used_amt":1599.0,"refund_qty":120.0,"refund_amt":4953.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":4.0,"available_amt":196.0,"used_qty":9.0,"used_amt":441.0,"refund_qty":2.0,"refund_amt":78.0}},{"date":"2026-07-01","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":53.0,"used_amt":2067.0,"refund_qty":2.0,"refund_amt":78.0},"抖音":{"available_qty":2316.0,"available_amt":112944.0,"used_qty":408.0,"used_amt":20202.0,"refund_qty":917.0,"refund_amt":44772.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-02","乐游":{"available_qty":2.0,"available_amt":78.0,"used_qty":59.0,"used_amt":2301.0,"refund_qty":1.0,"refund_amt":39.0},"抖音":{"available_qty":1596.0,"available_amt":89232.0,"used_qty":342.0,"used_amt":20085.0,"refund_qty":604.0,"refund_amt":34788.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-03","乐游":{"available_qty":1.0,"available_amt":39.0,"used_qty":42.0,"used_amt":1638.0,"refund_qty":1.0,"refund_amt":39.0},"抖音":{"available_qty":744.0,"available_amt":41613.0,"used_qty":245.0,"used_amt":14391.0,"refund_qty":340.0,"refund_amt":19500.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-04","乐游":{"available_qty":4.0,"available_amt":156.0,"used_qty":44.0,"used_amt":1716.0,"refund_qty":2.0,"refund_amt":78.0},"抖音":{"available_qty":511.0,"available_amt":29445.0,"used_qty":308.0,"used_amt":17823.0,"refund_qty":262.0,"refund_amt":14703.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":8.0,"available_amt":312.0,"used_qty":4.0,"used_amt":156.0,"refund_qty":6.0,"refund_amt":234.0}},{"date":"2026-07-05","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":33.0,"used_amt":1287.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":590.0,"available_amt":32526.0,"used_qty":344.0,"used_amt":20514.0,"refund_qty":246.0,"refund_amt":13182.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-06","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":35.0,"used_amt":1365.0,"refund_qty":1.0,"refund_amt":39.0},"抖音":{"available_qty":463.0,"available_amt":24960.0,"used_qty":217.0,"used_amt":12246.0,"refund_qty":167.0,"refund_amt":9711.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-07","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":38.0,"used_amt":1482.0,"refund_qty":2.0,"refund_amt":78.0},"抖音":{"available_qty":444.0,"available_amt":24609.0,"used_qty":172.0,"used_amt":9789.0,"refund_qty":220.0,"refund_amt":12129.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-08","乐游":{"available_qty":3.0,"available_amt":117.0,"used_qty":47.0,"used_amt":1833.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":675.0,"available_amt":37011.0,"used_qty":233.0,"used_amt":13923.0,"refund_qty":226.0,"refund_amt":12090.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-09","乐游":{"available_qty":2.0,"available_amt":78.0,"used_qty":51.0,"used_amt":1989.0,"refund_qty":1.0,"refund_amt":39.0},"抖音":{"available_qty":385.0,"available_amt":21840.0,"used_qty":217.0,"used_amt":12012.0,"refund_qty":167.0,"refund_amt":9399.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-10","乐游":{"available_qty":5.0,"available_amt":195.0,"used_qty":60.0,"used_amt":2350.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":320.0,"available_amt":18876.0,"used_qty":238.0,"used_amt":13572.0,"refund_qty":148.0,"refund_amt":8892.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-11","乐游":{"available_qty":3.0,"available_amt":117.0,"used_qty":141.0,"used_amt":5499.0,"refund_qty":2.0,"refund_amt":98.0},"抖音":{"available_qty":471.0,"available_amt":26598.0,"used_qty":437.0,"used_amt":24921.0,"refund_qty":229.0,"refund_amt":12987.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-12","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":86.0,"used_amt":3364.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":445.0,"available_amt":25467.0,"used_qty":325.0,"used_amt":17862.0,"refund_qty":168.0,"refund_amt":9672.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-13","乐游":{"available_qty":5.0,"available_amt":195.0,"used_qty":53.0,"used_amt":2067.0,"refund_qty":1.0,"refund_amt":39.0},"抖音":{"available_qty":433.0,"available_amt":24570.0,"used_qty":183.0,"used_amt":11349.0,"refund_qty":135.0,"refund_amt":7878.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-14","乐游":{"available_qty":4.0,"available_amt":156.0,"used_qty":41.0,"used_amt":1599.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":533.0,"available_amt":29172.0,"used_qty":122.0,"used_amt":7020.0,"refund_qty":115.0,"refund_amt":6552.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-15","乐游":{"available_qty":5.0,"available_amt":195.0,"used_qty":44.0,"used_amt":1786.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":318.0,"available_amt":18525.0,"used_qty":165.0,"used_amt":8267.0,"refund_qty":115.0,"refund_amt":6922.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-16","乐游":{"available_qty":6.0,"available_amt":303.0,"used_qty":44.0,"used_amt":1776.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":366.0,"available_amt":20673.0,"used_qty":159.0,"used_amt":7646.0,"refund_qty":84.0,"refund_amt":5138.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-17","乐游":{"available_qty":2.0,"available_amt":78.0,"used_qty":36.0,"used_amt":1777.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":212.0,"available_amt":14679.0,"used_qty":153.0,"used_amt":9600.0,"refund_qty":90.0,"refund_amt":6104.0},"美团":{"available_qty":9.0,"available_amt":440.0,"used_qty":4.0,"used_amt":215.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-18","乐游":{"available_qty":2.0,"available_amt":88.0,"used_qty":53.0,"used_amt":3245.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":309.0,"available_amt":20398.0,"used_qty":281.0,"used_amt":17682.0,"refund_qty":107.0,"refund_amt":7110.0},"美团":{"available_qty":1.0,"available_amt":49.0,"used_qty":3.0,"used_amt":127.0,"refund_qty":2.0,"refund_amt":98.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-19","乐游":{"available_qty":3.0,"available_amt":127.0,"used_qty":46.0,"used_amt":2590.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":261.0,"available_amt":16708.0,"used_qty":216.0,"used_amt":14449.0,"refund_qty":67.0,"refund_amt":4275.0},"美团":{"available_qty":4.0,"available_amt":274.0,"used_qty":6.0,"used_amt":274.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":8.0,"available_amt":381.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-20","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-21","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-22","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-23","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-24","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-25","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-26","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-27","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-28","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-29","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-30","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-07-31","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-01","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-02","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-03","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-04","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-05","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-06","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-07","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-08","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-09","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-10","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-11","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-12","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-13","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-14","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-15","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-16","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-17","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-18","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-19","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-20","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-21","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-22","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-23","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-24","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-25","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-26","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-27","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-28","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-29","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-30","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}},{"date":"2026-08-31","乐游":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"抖音":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"美团":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"携程":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0},"其他":{"available_qty":0.0,"available_amt":0.0,"used_qty":0.0,"used_amt":0.0,"refund_qty":0.0,"refund_amt":0.0}}]};
+
+// ========== Utility Functions ==========
+function fmtNum(n) {
+  if (n === null || n === undefined || isNaN(n)) return '0';
+  return Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+}
+function fmtMoney(n) {
+  if (n >= 10000) return (n / 10000).toFixed(2) + '万';
+  return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtPct(n) {
+  return (n * 100).toFixed(2) + '%';
+}
+function shortName(name) {
+  if (name.length > 12) return name.substring(0, 12) + '...';
+  return name;
+}
+function showToast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ========== Data Loading ==========
+async function loadData() {
+  DASHBOARD_DATA = FALLBACK_DATA;
+  renderAll();
+}
+
+async function refreshData() {
+  const btn = document.querySelector('.refresh-btn');
+  btn.classList.add('spinning');
+  try {
+    DASHBOARD_DATA = FALLBACK_DATA;
+    renderAll();
+    showToast('数据已刷新');
+  } catch (e) {
+    showToast('刷新失败，请重试', true);
+  } finally {
+    btn.classList.remove('spinning');
+  }
+}
+
+// ========== Render ==========
+function renderAll() {
+  const d = DASHBOARD_DATA;
+  if (!d || !d.grand_total) return;
+
+  // Header
+  document.getElementById('dataDate').textContent = d.data_date || '--';
+  document.getElementById('syncTime').textContent = (d.updated_at || '--').substring(11, 19);
+  document.getElementById('footerTime').textContent = d.updated_at || '--';
+
+  // KPIs
+  const gt = d.grand_total;
+  document.getElementById('kpiGmv').innerHTML = fmtMoney(gt.gmv_amount) + '<span class="kpi-unit">元</span>';
+  document.getElementById('kpiGmvSub').textContent = '订单数 ' + fmtNum(gt.gmv_qty);
+  document.getElementById('kpiRev').innerHTML = fmtMoney(gt.rev_amount) + '<span class="kpi-unit">元</span>';
+  document.getElementById('kpiRevSub').textContent = '核销订单 ' + fmtNum(gt.rev_qty);
+  document.getElementById('kpiRate').innerHTML = (gt.verify_rate * 100).toFixed(2) + '<span class="kpi-unit">%</span>';
+  document.getElementById('kpiRateSub').textContent = '营收 ' + fmtMoney(gt.rev_amount) + ' / GMV ' + fmtMoney(gt.gmv_amount);
+  document.getElementById('kpiOrders').textContent = fmtNum(gt.gmv_qty);
+  document.getElementById('kpiOrdersSub').textContent = '已核销 ' + fmtNum(gt.rev_qty);
+  document.getElementById('kpiProjects').textContent = d.projects.length;
+  document.getElementById('kpiProjectsSub').textContent = '总营收 ' + fmtMoney(gt.rev_amount);
+
+  // Charts
+  renderProjectCompare();
+  renderChannelPie();
+  renderVerifyRate();
+  renderChannelRev();
+  renderDailyTrend();
+  renderTable();
+
+  // Hide loading
+  document.getElementById('loadingOverlay').classList.add('hidden');
+}
+
+// ========== Chart: Project GMV vs Revenue ==========
+function renderProjectCompare() {
+  const el = document.getElementById('chartProjectCompare');
+  if (charts.pc) charts.pc.dispose();
+  charts.pc = echarts.init(el);
+
+  const pts = DASHBOARD_DATA.project_totals.filter(p => p.gmv_amount > 0);
+  const names = pts.map(p => shortName(p.name));
+  const gmvData = pts.map(p => p.gmv_amount);
+  const revData = pts.map(p => p.rev_amount);
+
+  charts.pc.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(10,14,39,0.95)', borderColor: 'rgba(0,212,255,0.3)', textStyle: { color: '#e8ecf1' }, formatter: params => params.map(p => p.marker + p.seriesName + ': ' + fmtMoney(p.value) + '元').join('<br/>') },
+    legend: { data: ['总GMV', '实际营收'], textStyle: { color: '#8a94b2' }, top: 0, right: 10 },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: names, axisLabel: { color: '#8a94b2', fontSize: 11, rotate: 25, interval: 0 }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+    yAxis: { type: 'value', axisLabel: { color: '#8a94b2', formatter: v => fmtMoney(v) }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+    series: [
+      { name: '总GMV', type: 'bar', data: gmvData, itemStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#00d4ff' }, { offset: 1, color: '#0066ff' }] }, borderRadius: [4, 4, 0, 0] }, barGap: '20%' },
+      { name: '实际营收', type: 'bar', data: revData, itemStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#fbbf24' }, { offset: 1, color: '#f97316' }] }, borderRadius: [4, 4, 0, 0] } }
+    ]
+  });
+}
+
+// ========== Chart: Channel Pie ==========
+function renderChannelPie() {
+  const el = document.getElementById('chartChannelPie');
+  if (charts.cp) charts.cp.dispose();
+  charts.cp = echarts.init(el);
+
+  const cs = DASHBOARD_DATA.channel_summary.filter(c => !c.channel.includes('合计') && c.gmv_amount > 0);
+  const data = cs.map(c => ({ name: c.channel, value: c.gmv_amount }));
+
+  charts.cp.setOption({
+    tooltip: { trigger: 'item', formatter: p => p.name + ': ' + fmtMoney(p.value) + '元 (' + p.percent.toFixed(2) + '%)', backgroundColor: 'rgba(10,14,39,0.95)', borderColor: 'rgba(0,212,255,0.3)', textStyle: { color: '#e8ecf1' } },
+    legend: { orient: 'vertical', right: 10, top: 'center', textStyle: { color: '#8a94b2', fontSize: 12 } },
+    series: [{
+      type: 'pie', radius: ['40%', '70%'], center: ['38%', '50%'],
+      avoidLabelOverlap: false,
+      itemStyle: { borderColor: '#0a0e27', borderWidth: 2 },
+      label: { show: false }, labelLine: { show: false },
+      emphasis: { label: { show: true, fontSize: 16, fontWeight: 'bold', color: '#e8ecf1' } },
+      data: data,
+      color: ['#00d4ff', '#a855f7', '#fbbf24', '#10b981', '#ef4444']
+    }]
+  });
+}
+
+// ========== Chart: Verification Rate ==========
+function renderVerifyRate() {
+  const el = document.getElementById('chartVerifyRate');
+  if (charts.vr) charts.vr.dispose();
+  charts.vr = echarts.init(el);
+
+  const pts = DASHBOARD_DATA.project_totals.filter(p => p.gmv_amount > 0);
+  const names = pts.map(p => shortName(p.name));
+  const rates = pts.map(p => (p.verify_rate * 100));
+  const colors = rates.map(r => r >= 60 ? '#10b981' : r >= 30 ? '#fbbf24' : '#ef4444');
+
+  charts.vr.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => p[0].name + '<br/>核销率: ' + p[0].value.toFixed(2) + '%', backgroundColor: 'rgba(10,14,39,0.95)', borderColor: 'rgba(0,212,255,0.3)', textStyle: { color: '#e8ecf1' } },
+    grid: { left: '3%', right: '8%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'value', max: 100, axisLabel: { color: '#8a94b2', formatter: '{value}%' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+    yAxis: { type: 'category', data: names, axisLabel: { color: '#8a94b2', fontSize: 11 }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+    series: [{
+      type: 'bar', data: rates.map((v, i) => ({ value: v, itemStyle: { color: colors[i], borderRadius: [0, 4, 4, 0] } })),
+      barWidth: '55%',
+      label: { show: true, position: 'right', color: '#e8ecf1', fontSize: 11, formatter: p => p.value.toFixed(2) + '%' }
+    }]
+  });
+}
+
+// ========== Chart: Channel Revenue ==========
+function renderChannelRev() {
+  const el = document.getElementById('chartChannelRev');
+  if (charts.cr) charts.cr.dispose();
+  charts.cr = echarts.init(el);
+
+  const cs = DASHBOARD_DATA.channel_summary.filter(c => !c.channel.includes('合计') && c.gmv_amount > 0);
+  const names = cs.map(c => c.channel);
+  const revData = cs.map(c => c.rev_amount);
+  const rateData = cs.map(c => c.verify_rate * 100);
+
+  charts.cr.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, backgroundColor: 'rgba(10,14,39,0.95)', borderColor: 'rgba(0,212,255,0.3)', textStyle: { color: '#e8ecf1' }, formatter: params => params.map(p => p.seriesName === '核销率' ? (p.marker + p.seriesName + ': ' + p.value.toFixed(2) + '%') : (p.marker + p.seriesName + ': ' + fmtMoney(p.value) + '元')).join('<br/>') },
+    legend: { data: ['实际营收', '核销率'], textStyle: { color: '#8a94b2' }, top: 0, right: 10 },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: names, axisLabel: { color: '#8a94b2' }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+    yAxis: [
+      { type: 'value', name: '营收(元)', axisLabel: { color: '#8a94b2', formatter: v => fmtMoney(v) }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }, nameTextStyle: { color: '#5a6488' } },
+      { type: 'value', name: '核销率(%)', axisLabel: { color: '#8a94b2', formatter: '{value}%' }, splitLine: { show: false }, nameTextStyle: { color: '#5a6488' } }
+    ],
+    series: [
+      { name: '实际营收', type: 'bar', data: revData, itemStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#a855f7' }, { offset: 1, color: '#6b21f7' }] }, borderRadius: [4, 4, 0, 0] }, barWidth: '35%' },
+      { name: '核销率', type: 'line', yAxisIndex: 1, data: rateData, smooth: true, itemStyle: { color: '#fbbf24' }, lineStyle: { width: 3 }, symbol: 'circle', symbolSize: 8, label: { show: true, formatter: p => p.value.toFixed(2) + '%', color: '#fbbf24', fontSize: 11 } }
+    ]
+  });
+}
+
+// ========== Chart: Daily Trend ==========
+function renderDailyTrend() {
+  const el = document.getElementById('chartDailyTrend');
+  if (charts.dt) charts.dt.dispose();
+  charts.dt = echarts.init(el);
+
+  const dd = DASHBOARD_DATA.daily_detail || [];
+  if (dd.length === 0) {
+    el.innerHTML = '<div style="text-align:center;color:#5a6488;line-height:280px;">暂无日明细数据</div>';
+    return;
+  }
+
+  const dates = dd.map(d => d.date.substring(5)); // MM-DD
+  const channels = ['乐游', '抖音', '美团', '携程', '其他'];
+  const colors = ['#00d4ff', '#a855f7', '#fbbf24', '#10b981', '#ef4444'];
+
+  const series = channels.map((ch, i) => ({
+    name: ch,
+    type: 'line',
+    smooth: true,
+    symbol: 'circle',
+    symbolSize: 5,
+    data: dd.map(d => (d[ch] && d[ch].used_amt) ? d[ch].used_amt : 0),
+    itemStyle: { color: colors[i] },
+    lineStyle: { width: 2 },
+    areaStyle: i === 1 ? { opacity: 0.1 } : undefined
+  }));
+
+  charts.dt.setOption({
+    tooltip: { trigger: 'axis', backgroundColor: 'rgba(10,14,39,0.95)', borderColor: 'rgba(0,212,255,0.3)', textStyle: { color: '#e8ecf1' }, formatter: params => params[0].name + '<br/>' + params.map(p => p.marker + p.seriesName + ': ' + fmtMoney(p.value) + '元').join('<br/>') },
+    legend: { data: channels, textStyle: { color: '#8a94b2' }, top: 0 },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: dates, axisLabel: { color: '#8a94b2', fontSize: 10, rotate: 30 }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+    yAxis: { type: 'value', axisLabel: { color: '#8a94b2', formatter: v => fmtMoney(v) }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+    series: series,
+    dataZoom: [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', start: 0, end: 100, height: 16, bottom: 0, borderColor: 'rgba(0,212,255,0.2)', fillerColor: 'rgba(0,212,255,0.1)', textStyle: { color: '#8a94b2' } }]
+  });
+}
+
+// ========== Table ==========
+function renderTable() {
+  const tbody = document.getElementById('detailTbody');
+  tbody.innerHTML = '';
+  const projects = DASHBOARD_DATA.projects;
+
+  projects.forEach(proj => {
+    proj.channels.forEach((ch, idx) => {
+      const tr = document.createElement('tr');
+      if (ch.is_total) tr.className = 'total-row';
+
+      const nameCell = idx === 0 ? `<td class="project-name" rowspan="${proj.channels.length}">${proj.name}</td>` : '';
+      const rate = ch.verify_rate;
+      const rateColor = rate >= 0.6 ? '#10b981' : rate >= 0.3 ? '#fbbf24' : '#ef4444';
+      const rateBar = `<span class="rate-bar"><span class="rate-bar-fill" style="width:${rate*100}%;background:${rateColor};"></span></span>${(rate*100).toFixed(2)}%`;
+
+      const channelCell = ch.is_total
+        ? `<td style="color:var(--accent-cyan);font-weight:600;">合计</td>`
+        : `<td class="channel-cell">${ch.channel}</td>`;
+
+      tr.innerHTML = `${nameCell}${channelCell}
+        <td class="amt">${fmtNum(ch.gmv_qty)}</td>
+        <td class="amt">${fmtMoney(ch.gmv_amount)}</td>
+        <td class="pct">${ch.gmv_share > 0 ? (ch.gmv_share * 100).toFixed(2) + '%' : '-'}</td>
+        <td class="amt">${fmtNum(ch.rev_qty)}</td>
+        <td class="amt">${fmtMoney(ch.rev_amount)}</td>
+        <td class="pct">${rateBar}</td>`;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+// ========== Auto Resize ==========
+window.addEventListener('resize', () => {
+  Object.values(charts).forEach(c => c && c.resize());
+});
+
+// ========== Auto Refresh (every 5 min) ==========
+setInterval(() => {
+  DASHBOARD_DATA = FALLBACK_DATA;
+  renderAll();
+  console.log('Auto-refreshed at', new Date().toLocaleTimeString());
+}, 300000);
+
+// ========== Init ==========
+loadData();
+</script>
+</body>
+</html>
